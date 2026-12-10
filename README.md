@@ -1,8 +1,8 @@
-# 🧠 Free LLM Server — Qwen3.6 on Kaggle GPU
+# 🧠 Free LLM Server — Qwen3.8 on Kaggle GPU
 
 Run a **multimodal LLM server** (text + images) on a free Kaggle GPU and connect to it from any machine — no local GPU, no paid plan required.
 
-> **Model:** Qwen3.6-35B-A3B · **Quant:** UD-Q4_K_XL (22.4 GB) · **Backend:** llama.cpp · **Tunnel:** Cloudflare
+> **Model:** Qwen3.8-27B · **Quant:** Q5_K_M (20.1 GB) · **Backend:** llama.cpp · **Tunnel:** Cloudflare
 
 ---
 
@@ -12,7 +12,7 @@ Run a **multimodal LLM server** (text + images) on a free Kaggle GPU and connect
 graph LR
     subgraph Kaggle["🖥️ Kaggle GPU Server"]
         llama["llama-server\nOpenAI-Compatible API\nlocalhost:8080"]
-        model["Qwen3.6 35B-A3B\nUD-Q4_K_XL · 22 GB\nmmproj vision projector"]
+        model["Qwen3.8 27B\nQ5_K_M · 20 GB\nmmproj vision projector"]
     end
 
     cf["☁️ Cloudflare Tunnel\nhttps://xxxx.trycloudflare.com"]
@@ -55,79 +55,48 @@ Any client that works with OpenAI works here — just point it to the Cloudflare
 
 ---
 
-## ⚡ Quick start with public datasets
+## Quick start
 
-Want to skip the 45-minute setup? Use the pre-built public datasets directly.
+1. Run 1_setup_dataset.ipynb once with Internet enabled and no accelerator. It downloads the Q5_K_M model and Q8_0 vision projector from Hugging Face, then uploads them into your private Kaggle Dataset.
+2. Run 1b_setup_llama.ipynb once with GPU T4 x2. It builds the current llama.cpp server and saves the binaries as another Kaggle Dataset.
+3. Run 2_run_server.ipynb with both datasets attached and GPU T4 x2 selected.
 
-Instead of running notebooks 1 and 1b, just attach these datasets to `2_run_server.ipynb`:
-
-- **Model** → search `qwen36-35b-a3b-gguf` by `tahsinekajolasalami`
-- **Binaries** → search `llama-cpp-bin` by `tahsinekajolasalami`
-
-> ⚠️ The binaries dataset is compiled for Kaggle's T4 GPU environment.
-> If Kaggle updates their base image and you get errors, run `1b_setup_llama.ipynb`
-> to recompile and create your own dataset. Leave a comment if this happens — I'll update it.
-
----
+After step 1, model files are read from the attached Kaggle Dataset at startup. The server notebook does not download model weights again.
 
 ## Setup (one time only)
 
-### Step 1 — Download the model
+### Step 1 - Download the model
 
-1. Go to [kaggle.com/code](https://www.kaggle.com/code) → **New Notebook**
-2. Upload `1_setup_dataset.ipynb`
-3. Settings: **Internet ON**, Accelerator: **None**
-4. Fill in your Kaggle username in Cell 1
-5. Run All
+1. Open Kaggle and create a notebook.
+2. Upload 1_setup_dataset.ipynb.
+3. Turn Internet on; no GPU is needed for this step.
+4. Fill in your Kaggle username in the configuration cell.
+5. Run all cells.
 
-This downloads `Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf` (~22.4 GB) and `mmproj-F16.gguf` (~1 GB) directly from HuggingFace onto Kaggle's servers and saves them as a private Dataset.
+The notebook downloads Qwen3.8-27B-Q5_K_M.gguf (about 20.1 GB) and mmproj-Qwen3.8-27B-Q8_0.gguf (about 629 MB) from qtum/Qwen3.8-27B-GGUF on Hugging Face. It uses huggingface_hub with hf-xet high-performance transfers, then creates or updates a private Kaggle Dataset.
 
-> ⏳ ~15–30 minutes (Kaggle ↔ HuggingFace transfer, nothing downloads to your machine)
+The actual download time depends on Kaggle's network route to Hugging Face; the notebook prints elapsed time. This is a one-time transfer. Later server sessions mount the Kaggle Dataset and do not fetch the weights from Hugging Face.
 
----
+### Step 2 - Build llama.cpp
 
-### Step 2 — Compile llama.cpp
+1. Upload 1b_setup_llama.ipynb to Kaggle.
+2. Turn Internet on and select GPU T4 x2.
+3. Fill in your Kaggle username.
+4. Run all cells.
 
-1. Create a new notebook, upload `1b_setup_llama.ipynb`
-2. Settings: **Internet ON**, **GPU T4 x2**
-3. Fill in your Kaggle username in Cell 1
-4. Run All
-
-This compiles `llama-server` with CUDA support and saves the binaries as a second private Dataset.
-
-> ⏳ ~26 minutes (compilation) — only ever once, or when you want to update llama.cpp
-
----
+The notebook builds the latest llama.cpp from source and creates a Kaggle Dataset with the server binaries. Run this step once, and again after updating llama.cpp.
 
 ## Running the server
 
-Every time you want to use the LLM:
+1. Open 2_run_server.ipynb in Kaggle.
+2. Select GPU T4 x2 and turn Internet on for Cloudflare Tunnel.
+3. Attach your qwen38-27b-q5-k-m-gguf and llama-cpp-bin Datasets as inputs.
+4. Fill in your Kaggle username and run all cells.
+5. Copy the Cloudflare URL printed in the output.
 
-1. Open `2_run_server.ipynb` on Kaggle
-2. Settings:
-   - **Accelerator → GPU T4 x2** ← important for full speed
-   - **Internet → ON**
-   - Add both datasets as inputs: `qwen36-35b-a3b-gguf` and `llama-cpp-bin`
-3. Fill in your Kaggle username in Cell 1
-4. **Run All**
-5. Watch the logs — after ~5–6 minutes you'll see:
+The server is configured for a 65,536-token context, one parallel slot, and Q8_0 KV cache, so a single request can use the full 64K context with less cache memory. The model supports a longer native context, but the Kaggle setup intentionally uses 64K.
 
-```
-════════════════════════════════════════════════════════════
-  🔗 YOUR SERVER URL
-  https://xxxx.trycloudflare.com
-════════════════════════════════════════════════════════════
-
-  OpenAI endpoint : https://xxxx.trycloudflare.com/v1
-  Direct answers  : python chat.py --url https://xxxx.trycloudflare.com
-  Thinking mode   : python chat.py --url https://xxxx.trycloudflare.com --thinking
-```
-
-6. Copy the URL — your server is ready.
-
-> The URL changes every session. Copy it fresh each time from the logs.
-
----
+Select GPU T4 x2 for this Q5_K_M configuration. One T4 has less VRAM than the model weights alone, so it must offload layers to system RAM and will run more slowly.
 
 ## Connecting your client
 
@@ -143,7 +112,7 @@ Key: none
 **Chatbox / LM Studio / any client**
 ```
 API Host : https://xxxx.trycloudflare.com
-Model    : qwen3.6-35b-a3b
+Model    : qwen3.8-27b
 ```
 
 **Python (openai SDK)**
@@ -155,7 +124,7 @@ client = OpenAI(
     api_key="none",
 )
 response = client.chat.completions.create(
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     messages=[{"role": "user", "content": "Hello!"}],
 )
 print(response.choices[0].message.content)
@@ -189,7 +158,7 @@ with open("photo.jpg", "rb") as f:
     image_b64 = base64.b64encode(f.read()).decode()
 
 response = client.chat.completions.create(
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     messages=[{
         "role": "user",
         "content": [
@@ -204,7 +173,7 @@ response = client.chat.completions.create(
 
 ## Thinking mode
 
-Qwen3.6 is a **hybrid reasoning model** — it can either answer directly or think step-by-step before answering. The mode is controlled **per request**, not at the server level. No restart needed to switch.
+Qwen3.8 is a **hybrid reasoning model** — it can either answer directly or think step-by-step before answering. The mode is controlled **per request**, not at the server level. No restart needed to switch.
 
 ### How it works
 
@@ -228,7 +197,7 @@ client = OpenAI(base_url="https://xxxx.trycloudflare.com/v1", api_key="none")
 
 # Direct mode
 response = client.chat.completions.create(
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     messages=[{"role": "user", "content": "Your question"}],
     extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     temperature=0.7,
@@ -237,7 +206,7 @@ response = client.chat.completions.create(
 
 # Thinking mode
 response = client.chat.completions.create(
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     messages=[{"role": "user", "content": "Your question"}],
     extra_body={"chat_template_kwargs": {"enable_thinking": True}},
     temperature=1.0,   # recommended for thinking mode
@@ -254,7 +223,7 @@ from langchain_openai import ChatOpenAI
 llm = ChatOpenAI(
     base_url="https://xxxx.trycloudflare.com/v1",
     api_key="none",
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     temperature=0.7,
     model_kwargs={
         "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
@@ -266,7 +235,7 @@ llm = ChatOpenAI(
 llm_thinking = ChatOpenAI(
     base_url="https://xxxx.trycloudflare.com/v1",
     api_key="none",
-    model="qwen3.6-35b-a3b",
+    model="qwen3.8-27b",
     temperature=1.0,
     model_kwargs={
         "extra_body": {"chat_template_kwargs": {"enable_thinking": True}},
@@ -282,7 +251,7 @@ llm_thinking = ChatOpenAI(
 curl https://xxxx.trycloudflare.com/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "qwen3.6-35b-a3b",
+    "model": "qwen3.8-27b",
     "temperature": 0.7,
     "top_p": 0.8,
     "chat_template_kwargs": {"enable_thinking": false},
@@ -293,7 +262,7 @@ curl https://xxxx.trycloudflare.com/v1/chat/completions \
 curl https://xxxx.trycloudflare.com/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "qwen3.6-35b-a3b",
+    "model": "qwen3.8-27b",
     "temperature": 1.0,
     "top_p": 0.95,
     "chat_template_kwargs": {"enable_thinking": true},
@@ -315,54 +284,13 @@ curl https://xxxx.trycloudflare.com/v1/chat/completions \
 
 ## GPU & performance
 
-| Kaggle GPU | VRAM | Speed |
-|---|---|---|
-| **2x T4 ✅ recommended** | **30 GB** | **~15–20 tok/s** |
-| 1x P100 (default allocation) | 16 GB | ~6–9 tok/s (hybrid GPU+RAM) |
+Use GPU T4 x2 for Qwen3.8-27B Q5_K_M with a 64K context. The model weights are about 20.1 GB, and the vision projector and context cache require additional memory. The server uses one parallel slot to reserve the configured context for one request.
 
-Select **GPU T4 x2** in Kaggle settings before running for best performance.
+A single T4 has less VRAM than the model files, so llama.cpp will use system RAM for some layers. Actual speed depends on the GPUs Kaggle assigns, prompt length, and network latency through the tunnel; this repository does not promise a fixed tokens-per-second rate.
 
----
+## Kaggle session notes
 
-## Session limits (Kaggle free tier)
-
-- **12 hours** max per session
-- **30 hours** of GPU time per week
-- Model and binaries: stored permanently in your Kaggle Datasets (free, counts toward 100 GB quota)
-
-When the 12h session expires, re-run `2_run_server.ipynb`. Startup takes ~5–6 minutes (model loading only — no recompilation).
-
----
-
-## 💡 Keep the server alive for 12 hours (headless mode)
-
-By default, Kaggle cuts your session after ~40 minutes of browser inactivity — even if the notebook is still running.
-
-**The fix: use Save Version instead of Run All.**
-
-1. In `2_run_server.ipynb`, instead of clicking **Run All**, click **Save Version** (top right)
-2. Choose **Save and Run All (Commit)**
-3. Click **Save**
-
-Kaggle will run the notebook as a background task. You can now:
-- Close the browser tab
-- Shut down your PC
-- Leave for up to 12 hours
-
-The server stays online. To get the Cloudflare URL:
-1. Go back to the notebook page
-2. Click **View active events** (or check the output logs)
-3. The URL appears in the logs exactly as in interactive mode
-
-**To stop the server early:**
-1. Open the notebook on Kaggle
-2. Click **View Active Events**
-3. Click **Stop**
-
-**To restart after stopping:**
-Click **Save Version** → **Save and Run All (Commit)** → **Save** again.
-
----
+The model and llama.cpp binaries persist in Kaggle Datasets between notebook sessions. When a session ends, attach the same datasets and start 2_run_server.ipynb again; it will not download the model weights again. Session duration and background-run options vary by account, so use the current option available in your Kaggle notebook.
 
 ## Updating llama.cpp
 
@@ -372,21 +300,16 @@ Re-run `1b_setup_llama.ipynb`. Cell 4 detects the existing dataset and creates a
 
 ## Troubleshooting
 
-**"Dataset not found" at startup**
-→ Make sure both `qwen36-35b-a3b-gguf` and `llama-cpp-bin` are added as inputs in the notebook settings.
+**Dataset not found at startup**
+Make sure your model Dataset and llama-cpp-bin are attached as notebook inputs, and that KAGGLE_USERNAME and DATASET_NAME match the dataset paths.
 
-**Server starts but returns gibberish**
-→ Known CUDA 13.x bug. Add `--cache-type-k bf16 --cache-type-v bf16` to the server command in Cell 5.
-
-**502 Bad Gateway from Cloudflare**
-→ The server process crashed. Check Cell 5 logs — reduce `CTX_SIZE` (try `8192`) or switch to 2x T4.
+**Server fails while loading**
+Select GPU T4 x2, confirm that 1b_setup_llama.ipynb was run recently, and inspect /tmp/llama-server.log. The 64K context needs memory beyond the model weights.
 
 **Slow responses**
-→ You're on P100 (hybrid mode). Switch to **GPU T4 x2** in Kaggle accelerator settings.
-
----
+Check the GPU names printed by the notebook. A single T4 uses CPU/RAM offload for this Q5_K_M model. Long prompts also take longer to process.
 
 ## License
 
 MIT — do whatever you want with this.
-Model weights (Qwen3.6) are released under the [Qwen License](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF).
+The repository code is MIT licensed. The Qwen3.8-27B model and the selected GGUF repo declare Apache 2.0: [qtum/Qwen3.8-27B-GGUF](https://huggingface.co/qtum/Qwen3.8-27B-GGUF).
