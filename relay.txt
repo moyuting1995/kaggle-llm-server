@@ -1,0 +1,6 @@
+# Current public relay for the Kaggle notebook.
+# The notebook reads this file from:
+#   https://raw.githubusercontent.com/moyuting1995/kaggle-llm-server/main/relay.txt
+# When the relay IP changes, edit the line below and push - no notebook change needed.
+# Only the first non-comment line is used. A hostname works too.
+8.218.150.15
