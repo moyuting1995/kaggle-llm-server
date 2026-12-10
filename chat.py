@@ -18,6 +18,7 @@ import base64
 import json
 import sys
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 
 try:
     from openai import OpenAI
@@ -42,7 +43,7 @@ def encode_image(path: str) -> str:
     return f"data:{mime};base64,{data}", mime
 
 
-def build_user_message(text: str, image_path: str | None) -> dict:
+def build_user_message(text: str, image_path: Optional[str]) -> Dict[str, Any]:
     """
     Build the message dict for the user turn.
     If an image is attached, the content becomes a list (text + image).
@@ -60,7 +61,7 @@ def build_user_message(text: str, image_path: str | None) -> dict:
     return {"role": "user", "content": text}
 
 
-def print_history(history: list):
+def print_history(history: List[Dict[str, Any]]) -> None:
     """Print the full conversation history in a readable format."""
     if not history:
         print("  (empty)")
